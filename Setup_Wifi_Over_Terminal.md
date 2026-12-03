@@ -1,4 +1,4 @@
-# Connecting to UCF Wifi Network Using the Treminal
+# Connecting to UCF Wifi Network Using the Terminal
 
 Because SSH is using the direct Ethernet link, you can configure Wi‑Fi without dropping the session. UCF’s main-campus SSID is `UCF_WPA2`, using PEAP with MSCHAPv2 and your NID credentials. [UCF’s Linux instructions](https://ucfsandbox.service-now.com/kb?id=kb_article_view&sysparm_article=KB0010807)
 
