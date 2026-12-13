@@ -1,0 +1,17 @@
+[Unit]
+Description=Restore system time from PCF8523 RTC on Jetson I2C bus 7
+DefaultDependencies=no
+Wants=time-set.target
+After=local-fs.target systemd-modules-load.service systemd-udev-trigger.service fake-hwclock.service
+Before=sysinit.target time-set.target systemd-timesyncd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/jetson-pcf8523-register
+ExecStart=/usr/local/sbin/jetson-pcf8523-restore
+RemainAfterExit=yes
+TimeoutStartSec=30s
+
+[Install]
+WantedBy=sysinit.target
