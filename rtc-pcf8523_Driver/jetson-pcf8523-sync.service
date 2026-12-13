@@ -1,0 +1,8 @@
+[Unit]
+Description=Update PCF8523 RTC from synchronized system time
+After=jetson-pcf8523.service systemd-timesyncd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/jetson-pcf8523-sync
+TimeoutStartSec=30s

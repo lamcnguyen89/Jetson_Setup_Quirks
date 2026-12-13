@@ -160,12 +160,14 @@ The installer:
 3. Loads the driver, registers `pcf8523` at bus 7/address `0x68` if needed, and verifies binding.
 4. Finds the assigned RTC device, writes synchronized system time to it in UTC, and reads it back.
 5. Installs the startup helpers and enables `jetson-pcf8523.service` for early boot.
+6. Starts `jetson-pcf8523-sync.timer` to refresh the RTC from synchronized system time every five minutes.
 
 A successful run ends with messages like:
 
 ```text
 Driver installed; RTC initialized and read back successfully. RTC: /dev/rtc2
 Automatic registration and system-clock restoration enabled for the next boot.
+Automatic RTC refresh enabled: checks every 5 minutes and writes only when system time reports synchronized.
 ```
 
 If the module is already built for the running kernel, rerunning just the
@@ -234,11 +236,51 @@ The time should include the elapsed power-off interval, and the service log
 should confirm restoration from the PCF8523. This test verifies both battery
 retention and startup restoration without NTP masking an incorrect RTC.
 
-## 8. Refresh the RTC time when needed
+## 8. Keep the RTC synchronized automatically
 
-This setup reads the RTC at boot. It does not periodically copy NTP-adjusted
-system time back to the PCF8523. To refresh it, confirm system time is correct
-and synchronized, then run:
+The installer enables `jetson-pcf8523-sync.timer`, which first runs about two
+minutes after boot and then every five minutes. The associated service checks
+that `timedatectl` reports `NTPSynchronized=yes`, writes system time to the
+PCF8523 in UTC, and reads it back. If clock synchronization cannot be verified
+or the system is unsynchronized, it skips the write and retries later. RTC
+write/read failures are reported in the service log. The timer uses
+[monotonic intervals](https://www.freedesktop.org/software/systemd/man/249/systemd.timer.html).
+
+This provides both directions automatically: **RTC → system at boot**, then
+**synchronized system → RTC periodically**. After reconnecting to the network,
+allow time for NTP to synchronize and for the next timer tick. The check uses
+the system clock's reported synchronization state, which can persist after
+a network disconnect; it does not test live internet connectivity.
+
+To apply this update to an existing installation, rerun the installer while
+system time is synchronized. No module rebuild or reboot is required to start
+the periodic updates:
+
+```bash
+sudo bash rtc-pcf8523_Driver/install.sh
+```
+
+Check the next scheduled run and recent results:
+
+```bash
+systemctl list-timers --all jetson-pcf8523-sync.timer
+sudo journalctl -b -u jetson-pcf8523-sync.service --no-pager
+```
+
+After a successful update, expect a message such as:
+
+```text
+PCF8523 (/dev/rtc2) updated from synchronized system time.
+```
+
+For an immediate update with the same synchronization check:
+
+```bash
+sudo systemctl start jetson-pcf8523-sync.service
+```
+
+To refresh the RTC manually, confirm system time is correct and synchronized,
+then run:
 
 ```bash
 sudo hwclock --rtc=/dev/rtc2 --systohc --utc
@@ -264,12 +306,14 @@ Keep the RTC in UTC; Linux handles the displayed local timezone.
 | `modprobe` cannot find the module | Build/install for the running kernel and check the installer's output. |
 | Module version mismatch or unknown symbols | Check matching kernel headers and `Module.symvers`, then rebuild. |
 | Startup service fails | Inspect the service and kernel logs below for driver, bus, or RTC read errors. |
+| Periodic RTC updates are skipped | Check `timedatectl status`. Updates require synchronized system time; inspect the sync service log and timer status. |
 | Time is lost after power removal | Check battery type, polarity, contact, and voltage; repeat initialization and the offline power-cycle test. |
 
 Collect diagnostics with:
 
 ```bash
 sudo journalctl -b -u jetson-pcf8523.service --no-pager
+sudo journalctl -b -u jetson-pcf8523-sync.service --no-pager
 sudo journalctl -k -b --no-pager | grep -iE 'pcf8523|rtc'
 modinfo rtc-pcf8523
 ```

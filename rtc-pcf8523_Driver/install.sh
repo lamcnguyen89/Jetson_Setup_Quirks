@@ -52,11 +52,15 @@ if ! hwclock --rtc="$rtc_device" --show --utc; then
 fi
 install -D -m 0755 "$script_dir/register-rtc.sh" /usr/local/sbin/jetson-pcf8523-register
 install -D -m 0755 "$script_dir/restore-rtc.sh" /usr/local/sbin/jetson-pcf8523-restore
+install -D -m 0755 "$script_dir/sync-rtc.sh" /usr/local/sbin/jetson-pcf8523-sync
 install -D -m 0644 "$script_dir/jetson-pcf8523.service" /etc/systemd/system/jetson-pcf8523.service
+install -D -m 0644 "$script_dir/jetson-pcf8523-sync.service" /etc/systemd/system/jetson-pcf8523-sync.service
+install -D -m 0644 "$script_dir/jetson-pcf8523-sync.timer" /etc/systemd/system/jetson-pcf8523-sync.timer
 systemctl daemon-reload
 # Remove the previous multi-user.target link and enable the new early-boot unit.
 systemctl reenable jetson-pcf8523.service
+systemctl enable --now jetson-pcf8523-sync.timer
 
 echo "Driver installed; RTC initialized and read back successfully. RTC: $rtc_device"
 echo 'Automatic registration and system-clock restoration enabled for the next boot.'
-echo 'Network time synchronization remains available to refine the clock when online.'
+echo 'Automatic RTC refresh enabled: checks every 5 minutes and writes only when system time reports synchronized.'

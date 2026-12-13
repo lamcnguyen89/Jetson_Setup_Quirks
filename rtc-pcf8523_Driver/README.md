@@ -37,7 +37,18 @@ initializes a new RTC whose time was previously invalid. A write or
 read-back failure makes the installer exit with an error. Rerunning the
 installer refreshes the RTC from the system clock again.
 
-To repeat the time initialization manually:
+It also installs and starts `jetson-pcf8523-sync.timer`. Starting about two
+minutes after boot and repeating every five minutes, its service checks
+`NTPSynchronized=yes`, copies system time to the PCF8523 in UTC, and reads
+it back. Unsynchronized or unavailable clock status skips the write and
+retries on a later tick. Failed RTC writes or reads are logged as errors.
+The timer uses [monotonic intervals](https://www.freedesktop.org/software/systemd/man/249/systemd.timer.html),
+so clock corrections do not change its interval. Reconnecting to the network
+does not write immediately; allow time for NTP to synchronize and for the
+next timer tick. A synchronized status reflects the system clock's state;
+it is not a live network-connectivity test.
+
+To repeat the time initialization manually if needed:
 
 ```bash
 sudo hwclock --rtc=/dev/rtc2 --systohc --utc
@@ -71,11 +82,10 @@ to refine the clock when online.
 
 The installer initializes the RTC before enabling restoration and does
 not restart the restoration service during installation. It migrates the
-old `multi-user.target` enablement to `sysinit.target`. The RTC is read
-during boot; a stale offline system clock is never automatically written
-back to it. This setup does not periodically update the PCF8523 from NTP;
-use the initialization commands above to refresh it from a synchronized
-system clock when needed.
+old `multi-user.target` enablement to `sysinit.target`. The startup helper
+only reads the RTC. The separate sync timer refreshes the board only while the
+system clock reports synchronized. It does not start or restart the boot
+restoration service when writing the RTC.
 
 After reboot, verify that restoration succeeded:
 
@@ -84,6 +94,8 @@ systemctl status jetson-pcf8523.service
 sudo journalctl -b -u jetson-pcf8523.service --no-pager
 date --utc
 sudo hwclock --rtc=/dev/rtc2 --show --utc --noadjfile
+systemctl list-timers --all jetson-pcf8523-sync.timer
+sudo journalctl -b -u jetson-pcf8523-sync.service --no-pager
 ```
 
 The log should contain `System time restored from PCF8523 (/dev/rtc2).`
@@ -112,13 +124,18 @@ module. Build and registration follow the Linux documentation for
 To remove this installation (after stopping any applications using the RTC):
 
 ```bash
+sudo systemctl disable --now jetson-pcf8523-sync.timer
+sudo systemctl stop jetson-pcf8523-sync.service
 sudo systemctl disable --now jetson-pcf8523.service
 # This removes the sysfs registration; do not use for a device-tree-created device.
 echo 0x68 | sudo tee /sys/bus/i2c/devices/i2c-7/delete_device
 sudo modprobe -r rtc-pcf8523
 sudo rm -f /etc/systemd/system/jetson-pcf8523.service \
+  /etc/systemd/system/jetson-pcf8523-sync.service \
+  /etc/systemd/system/jetson-pcf8523-sync.timer \
   /usr/local/sbin/jetson-pcf8523-register \
   /usr/local/sbin/jetson-pcf8523-restore \
+  /usr/local/sbin/jetson-pcf8523-sync \
   "/lib/modules/$(uname -r)/updates/rtc-pcf8523.ko"
 sudo depmod -a
 sudo systemctl daemon-reload

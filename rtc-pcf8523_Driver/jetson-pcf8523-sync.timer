@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically refresh the PCF8523 RTC from synchronized system time
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
