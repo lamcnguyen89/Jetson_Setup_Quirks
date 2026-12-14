@@ -26,13 +26,21 @@ sudo apt install software-properties-common curl -y
 sudo add-apt-repository universe -y
 
 # Download and install the ros2-apt-source configuration package
-export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F'"' '{print $4}')
-curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}_$(. /etc/os-release && echo ${UBUNTU_CODENAME:-${VERSION_CODENAME}})_all.deb"
-sudo dpkg -i /tmp/ros2-apt-source.deb
+(
+    set -euo pipefail
+    ROS_APT_SOURCE_VERSION=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F '"tag_name"' | awk -F'"' '{print $4}')
+    test -n "$ROS_APT_SOURCE_VERSION"
+    UBUNTU_RELEASE=$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}")
+    curl -fSL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.${UBUNTU_RELEASE}_all.deb"
+    dpkg-deb --info /tmp/ros2-apt-source.deb
+    sudo dpkg -i /tmp/ros2-apt-source.deb
+)
 
 ```
 
 *Verification:* Check if `/etc/apt/sources.list.d/ros2.sources` (or equivalent file) now exists.
+
+*Troubleshooting:* A tiny download followed by `dpkg-deb: error: unexpected end of file` means the downloaded file is not a valid Debian package. Release filenames use a **dot** between the version and Ubuntu codename (for example, `ros2-apt-source_1.3.0.noble_all.deb`), not an underscore. Re-run the corrected download block above to replace the invalid file. `curl -f` reports HTTP errors, and the subshell stops before installation if downloading or validating the package fails.
 
 
 3. **Update Apt Caches & Install ROS 2 Packages:** Installation.
